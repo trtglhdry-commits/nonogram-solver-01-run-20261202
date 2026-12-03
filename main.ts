@@ -36,6 +36,16 @@ const EMPTY = 2;
 const TOTAL_WORK = 700000;
 const PER_PUZZLE_WORK = 120000;
 
+// Scratch line buffers, shared by every propagate() call: propagation is
+// never re-entrant (single-threaded, sequential calls only), so reusing
+// them avoids allocating four arrays per propagation. Sized for the
+// largest lines the generator draws (60-70 a side) with room to spare.
+const LINE_CAP = 512;
+const ROW_BUF = new Int8Array(LINE_CAP);
+const ROW_OUT = new Int8Array(LINE_CAP);
+const COL_BUF = new Int8Array(LINE_CAP);
+const COL_OUT = new Int8Array(LINE_CAP);
+
 // ---------------------------------------------------------------- line DP
 
 // Solve one line exactly. `line` holds UNKNOWN/FILLED/EMPTY, `clue` the
@@ -150,10 +160,10 @@ function propagate(p, grid, budget, dirtyRows, dirtyCols) {
   for (const x of cols) {
     if (!inCol[x]) { inCol[x] = 1; colQ.push(x); }
   }
-  const rowBuf = new Int8Array(W);
-  const rowOut = new Int8Array(W);
-  const colBuf = new Int8Array(H);
-  const colOut = new Int8Array(H);
+  const rowBuf = ROW_BUF;
+  const rowOut = ROW_OUT;
+  const colBuf = COL_BUF;
+  const colOut = COL_OUT;
   while (rowQ.length > 0 || colQ.length > 0) {
     while (rowQ.length > 0) {
       const y = rowQ.pop();
@@ -165,7 +175,7 @@ function propagate(p, grid, budget, dirtyRows, dirtyCols) {
       }
       if (unknown === 0) continue;
       if (++budget.work > budget.limit) return 'budget';
-      if (!solveLine(rowBuf, p.rows[y], rowOut)) return 'contradiction';
+      if (!solveLine(rowBuf.subarray(0, W), p.rows[y], rowOut.subarray(0, W))) return 'contradiction';
       for (let x = 0; x < W; x++) {
         if (rowOut[x] !== rowBuf[x]) {
           grid[y * W + x] = rowOut[x];
@@ -183,7 +193,7 @@ function propagate(p, grid, budget, dirtyRows, dirtyCols) {
       }
       if (unknown === 0) continue;
       if (++budget.work > budget.limit) return 'budget';
-      if (!solveLine(colBuf, p.cols[x], colOut)) return 'contradiction';
+      if (!solveLine(colBuf.subarray(0, H), p.cols[x], colOut.subarray(0, H))) return 'contradiction';
       for (let y = 0; y < H; y++) {
         if (colOut[y] !== colBuf[y]) {
           grid[y * W + x] = colOut[y];
